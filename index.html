@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>疊房子：越高越晃</title>
+  <style>
+    :root{
+      --bg1:#0b1020;
+      --bg2:#111a33;
+      --card:rgba(255,255,255,.08);
+      --card2:rgba(255,255,255,.12);
+      --text:rgba(255,255,255,.92);
+      --muted:rgba(255,255,255,.7);
+      --accent:#7dd3fc;
+      --danger:#fb7185;
+      --good:#34d399;
+    }
+    *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+    html,body{height:100%; margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; color:var(--text); background: radial-gradient(1200px 600px at 50% 0%, #1a2a55 0%, var(--bg1) 50%, #050814 100%); overflow:hidden;}
+    canvas{display:block; width:100vw; height:100vh;}
+    .hud{
+      position:fixed; inset:0;
+      pointer-events:none;
+      padding: max(14px, env(safe-area-inset-top)) 14px 14px 14px;
+      display:flex; flex-direction:column; gap:10px;
+    }
+    .topbar{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      pointer-events:none;
+    }
+    .pill{
+      pointer-events:none;
+      background:var(--card);
+      border:1px solid rgba(255,255,255,.12);
+      padding:10px 12px; border-radius:999px;
+      backdrop-filter: blur(10px);
+      display:inline-flex; gap:10px; align-items:center;
+      box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    .score{
+      font-weight:800; letter-spacing:.5px;
+    }
+    .hint{
+      font-size:12px; color:var(--muted);
+    }
+
+    .panel{
+      position:fixed; inset:0;
+      display:grid; place-items:center;
+      padding: 18px;
+      background: radial-gradient(900px 500px at 50% 0%, rgba(125,211,252,.12) 0%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.55) 100%);
+      backdrop-filter: blur(6px);
+    }
+    .card{
+      width:min(520px, 96vw);
+      background: linear-gradient(180deg, var(--card2), rgba(255,255,255,.06));
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.45);
+    }
+    .title{
+      font-size:24px; font-weight:900; margin:0 0 8px 0;
+      display:flex; align-items:center; gap:10px;
+    }
+    .subtitle{margin:0 0 14px 0; color:var(--muted); line-height:1.5;}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+    button{
+      pointer-events:auto;
+      border:0; border-radius: 14px;
+      padding:12px 14px;
+      font-weight:800; cursor:pointer;
+      background: rgba(125,211,252,.18);
+      color: var(--text);
+      border:1px solid rgba(125,211,252,.28);
+      box-shadow: 0 10px 25px rgba(0,0,0,.25);
+      transition: transform .08s ease, filter .15s ease;
+    }
+    button:active{transform: scale(.98);}
+    button.secondary{
+      background: rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.14);
+    }
+    button.danger{
+      background: rgba(251,113,133,.18);
+      border:1px solid rgba(251,113,133,.28);
+    }
+    .leader{
+      margin-top:14px;
+      background: rgba(0,0,0,.18);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .leader h3{margin:0 0 8px 0; font-size:14px; color:var(--muted); font-weight:800; letter-spacing:.3px;}
+    .lb{
+      display:grid; gap:6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .lb-item{
+      display:flex; justify-content:space-between; align-items:center;
+      padding:8px 10px;
+      border-radius: 12px;
+      background: rgba(255,255,255,.06);
+      border:1px solid rgba(255,255,255,.08);
+    }
+    .badge{
+      font-size:12px; padding:3px 8px; border-radius:999px;
+      background: rgba(52,211,153,.16);
+      border:1px solid rgba(52,211,153,.24);
+      color: rgba(255,255,255,.9);
+      margin-left:8px;
+    }
+    .small{font-size:12px; color:var(--muted);}
+    .footerNote{margin-top:10px; font-size:12px; color:var(--muted); line-height:1.5;}
+    .kbd{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      background: rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.12);
+      border-bottom-color: rgba(0,0,0,.25);
+      padding: 2px 6px;
+      border-radius: 8px;
+      font-size: 12px;
+      margin: 0 2px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud" id="hud" style="display:none;">
+  <div class="topbar">
+    <div class="pill">
+      <div class="score">分數：<span id="score">0</span></div>
+      <div class="hint" id="wobbleHint">晃動：低</div>
+    </div>
+    <div class="pill">
+      <div class="hint">點一下 / <span class="kbd">Space</span> 放下</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="startPanel">
+  <div class="card">
+    <h1 class="title">🏠 疊房子：越高越晃</h1>
+    <p class="subtitle">
+      你要把每一層放在「中間」維持平衡。<br>
+      疊越高晃越大，放歪會變窄，最後接不到就倒塌。
+    </p>
+    <div class="row">
+      <button id="btnStart">開始遊戲</button>
+      <button class="secondary" id="btnResetLB" title="清除本機的排行榜">清空高分榜</button>
+    </div>
+
+    <div class="leader">
+      <h3>🏆 高分榜（本機）</h3>
+      <div class="lb" id="lb"></div>
+      <div class="footerNote">提示：手機可直接觸控；電腦可用滑鼠點擊或按 <span class="kbd">Space</span>。</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="gameOverPanel" style="display:none;">
+  <div class="card">
+    <h1 class="title">💥 房子垮了！</h1>
+    <p class="subtitle">
+      你的分數：<b id="finalScore">0</b>
+      <span id="newHigh" class="badge" style="display:none;">新紀錄</span>
+    </p>
+    <div class="row">
+      <button id="btnAgain">再來一局</button>
+      <button class="secondary" id="btnBack">回主選單</button>
+    </div>
+
+    <div class="leader">
+      <h3>🏆 高分榜（本機）</h3>
+      <div class="lb" id="lb2"></div>
+      <div class="footerNote small">
+        排行榜存在你的瀏覽器 LocalStorage，換裝置就會重新開始（也很合理，畢竟換房子地基了😆）。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ===== Canvas setup =====
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  const hud = document.getElementById('hud');
+  const scoreEl = document.getElementById('score');
+  const wobbleHint = document.getElementById('wobbleHint');
+
+  const startPanel = document.getElementById('startPanel');
+  const gameOverPanel = document.getElementById('gameOverPanel');
+  const finalScoreEl = document.getElementById('finalScore');
+  const newHighEl = document.getElementById('newHigh');
+
+  const lbEl = document.getElementById('lb');
+  const lb2El = document.getElementById('lb2');
+
+  const btnStart = document.getElementById('btnStart');
+  const btnAgain = document.getElementById('btnAgain');
+  const btnBack  = document.getElementById('btnBack');
+  const btnResetLB = document.getElementById('btnResetLB');
+
+  const DPR = () => Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+
+  function resize() {
+    const dpr = DPR();
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0); // draw in CSS pixels
+  }
+  window.addEventListener('resize', resize, {passive:true});
+  resize();
+
+  // ===== Leaderboard (LocalStorage) =====
+  const LB_KEY = 'stack_house_leaderboard_v1';
+
+  function loadLB(){
+    try{
+      const raw = localStorage.getItem(LB_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) return [];
+      return arr.slice(0, 10).map(x => ({
+        name: String(x.name || 'Player').slice(0, 12),
+        score: Number(x.score || 0) | 0,
+        at: Number(x.at || Date.now())
+      })).sort((a,b)=>b.score-a.score).slice(0,5);
+    }catch(e){ return []; }
+  }
+  function saveLB(items){
+    localStorage.setItem(LB_KEY, JSON.stringify(items));
+  }
+  function renderLB(target){
+    const items = loadLB();
+    if (!items.length){
+      target.innerHTML = `<div class="small">目前還沒有紀錄，先來當排行榜釘子戶 👀</div>`;
+      return;
+    }
+    target.innerHTML = items.map((it, idx) => {
+      const medal = idx===0?'🥇':idx===1?'🥈':idx===2?'🥉':`#${idx+1}`;
+      return `
+        <div class="lb-item">
+          <div><b>${medal}</b> ${escapeHtml(it.name)}</div>
+          <div><b>${it.score}</b></div>
+        </div>`;
+    }).join('');
+  }
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  function tryInsertScore(score){
+    const items = loadLB();
+    const worst = items[items.length-1]?.score ?? -1;
+    const qualifies = items.length < 5 || score > worst;
+    if (!qualifies) return {inserted:false, isNewHigh:false};
+
+    let name = prompt('你進榜了！取個名字（最多12字）', 'Lena') || 'Player';
+    name = name.trim().slice(0,12) || 'Player';
+
+    const newItem = {name, score, at: Date.now()};
+    const merged = [...items, newItem].sort((a,b)=>b.score-a.score).slice(0,5);
+    saveLB(merged);
+
+    const isNewHigh = merged[0] === newItem;
+    return {inserted:true, isNewHigh};
+  }
+
+  // ===== Game state =====
+  const GAME = {
+    running:false,
+    score:0,
+    blocks:[],   // placed blocks
+    falling:[],  // overhang pieces (animation only)
+    moving:null, // current moving block
+    t:0,
+    imbalance:0, // -1..1 (how off-center the tower is)
+    wobble:0,    // visual wobble amount
+    cameraY:0
+  };
+
+  function resetGame(){
+    GAME.running = true;
+    GAME.score = 0;
+    GAME.blocks = [];
+    GAME.falling = [];
+    GAME.t = 0;
+    GAME.imbalance = 0;
+    GAME.wobble = 0;
+    GAME.cameraY = 0;
+
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+
+    const baseW = Math.min(260, Math.max(160, W*0.55));
+    const blockH = 26;
+
+    // Base block
+    GAME.blocks.push({
+      x: W/2,
+      y: H*0.80,
+      w: baseW,
+      h: blockH
+    });
+
+    spawnMoving();
+    updateHUD();
+  }
+
+  function spawnMoving(){
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const last = GAME.blocks[GAME.blocks.length-1];
+    const level = GAME.blocks.length-1;
+
+    // moving block starts above the last block
+    const y = last.y - last.h;
+    const w = last.w;
+    const h = last.h;
+
+    // speed increases a bit with height; wobble increases with height too
+    const baseSpeed = 130;
+    const speed = baseSpeed + Math.min(220, level * 8);
+
+    // oscillation range: increases with height and imbalance
+    const baseRange = Math.min(W*0.28, 160);
+    const range = baseRange + Math.min(240, level * 6) + Math.abs(GAME.imbalance) * 140;
+
+    GAME.moving = {
+      x: W/2,
+      y,
+      w,
+      h,
+      dir: (Math.random() < 0.5 ? -1 : 1),
+      speed,
+      range,
+      phase: Math.random()*Math.PI*2,
+      dropped:false
+    };
+
+    // camera follows upward as tower grows
+    const topY = y;
+    const targetCam = Math.max(0, (H*0.55 - topY));
+    GAME.cameraY = lerp(GAME.cameraY, targetCam, 0.25);
+  }
+
+  function lerp(a,b,t){ return a + (b-a)*t; }
+
+  function drop(){
+    if (!GAME.running || !GAME.moving || GAME.moving.dropped) return;
+
+    const m = GAME.moving;
+    m.dropped = true;
+
+    const last = GAME.blocks[GAME.blocks.length-1];
+
+    const mL = m.x - m.w/2;
+    const mR = m.x + m.w/2;
+    const lL = last.x - last.w/2;
+    const lR = last.x + last.w/2;
+
+    const oL = Math.max(mL, lL);
+    const oR = Math.min(mR, lR);
+    const overlap = oR - oL;
+
+    if (overlap <= 2){
+      // Missed — collapse
+      gameOver();
+      return;
+    }
+
+    // Overhang piece (purely visual)
+    const leftOver = oL - mL;
+    const rightOver = mR - oR;
+    if (leftOver > 1){
+      GAME.falling.push({ x: (mL + oL)/2, y:m.y, w:leftOver, h:m.h, vx:-60, vy:0, rot:0, vr:-2.4 });
+    }
+    if (rightOver > 1){
+      GAME.falling.push({ x: (oR + mR)/2, y:m.y, w:rightOver, h:m.h, vx:60, vy:0, rot:0, vr:2.4 });
+    }
+
+    // New placed block (trimmed)
+    const newX = (oL + oR) / 2;
+    const newW = overlap;
+
+    GAME.blocks.push({
+      x: newX,
+      y: m.y,
+      w: newW,
+      h: m.h
+    });
+
+    GAME.score++;
+    updateHUD();
+
+    // imbalance update (tower's tendency to lean)
+    const W = window.innerWidth;
+    const center = W/2;
+    const off = (newX - center) / (W/2); // -1..1
+    GAME.imbalance = lerp(GAME.imbalance, off, 0.18);
+
+    // if too imbalanced AND high enough, force collapse
+    const level = GAME.blocks.length-1;
+    const danger = Math.abs(GAME.imbalance) * (0.35 + level*0.015);
+    if (level > 6 && danger > 0.62){
+      // dramatic delayed collapse
+      setTimeout(() => {
+        if (GAME.running) gameOver();
+      }, 250);
+      return;
+    }
+
+    // next moving block
+    spawnMoving();
+  }
+
+  function updateHUD(){
+    scoreEl.textContent = GAME.score;
+  }
+
+  function wobbleLabel(w){
+    if (w < 30) return '低';
+    if (w < 65) return '中';
+    if (w < 110) return '高';
+    return '超高（手在抖嗎？😵‍💫）';
+  }
+
+  function showStart(){
+    startPanel.style.display = 'grid';
+    gameOverPanel.style.display = 'none';
+    hud.style.display = 'none';
+    renderLB(lbEl);
+  }
+
+  function startGame(){
+    startPanel.style.display = 'none';
+    gameOverPanel.style.display = 'none';
+    hud.style.display = 'flex';
+    resetGame();
+  }
+
+  function gameOver(){
+    GAME.running = false;
+
+    // show game over UI
+    finalScoreEl.textContent = GAME.score;
+
+    const {inserted, isNewHigh} = tryInsertScore(GAME.score);
+    newHighEl.style.display = (inserted && isNewHigh) ? 'inline-flex' : 'none';
+
+    renderLB(lb2El);
+
+    gameOverPanel.style.display = 'grid';
+    hud.style.display = 'none';
+  }
+
+  // ===== Rendering =====
+  function drawBackground(W,H){
+    // subtle stars / gradient
+    const g = ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0, 'rgba(125,211,252,0.06)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.00)');
+    g.addColorStop(1, 'rgba(0,0,0,0.35)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,W,H);
+
+    // stars
+    ctx.globalAlpha = 0.35;
+    for (let i=0;i<40;i++){
+      const x = (i*97 % W);
+      const y = (i*173 % H);
+      ctx.fillStyle = 'rgba(255,255,255,.25)';
+      ctx.fillRect(x, y, 1, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBlock(b, wobbleX, wobbleR, color){
+    // Draw with wobble transform around tower base-ish
+    ctx.save();
+    ctx.translate(0, GAME.cameraY);
+
+    // wobbleX: horizontal shift; wobbleR: small rotation
+    ctx.translate(wobbleX, 0);
+    ctx.translate(b.x, b.y);
+    ctx.rotate(wobbleR);
+
+    ctx.fillStyle = color;
+    roundRect(-b.w/2, -b.h/2, b.w, b.h, 8);
+    ctx.fill();
+
+    // tiny highlight line
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = '#fff';
+    roundRect(-b.w/2 + 3, -b.h/2 + 3, b.w-6, 4, 4);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function roundRect(x,y,w,h,r){
+    const rr = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rr, y);
+    ctx.arcTo(x+w, y, x+w, y+h, rr);
+    ctx.arcTo(x+w, y+h, x, y+h, rr);
+    ctx.arcTo(x, y+h, x, y, rr);
+    ctx.arcTo(x, y, x+w, y, rr);
+    ctx.closePath();
+  }
+
+  function tick(dt){
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+
+    GAME.t += dt;
+
+    ctx.clearRect(0,0,W,H);
+    drawBackground(W,H);
+
+    // wobble amount grows with score + imbalance
+    const level = GAME.blocks.length - 1;
+    const baseWobble = 10 + level*2.6;
+    const imbalanceBoost = Math.abs(GAME.imbalance) * (35 + level*2.2);
+    GAME.wobble = baseWobble + imbalanceBoost;
+
+    wobbleHint.textContent = '晃動：' + wobbleLabel(GAME.wobble);
+
+    // wobble motion
+    const wobbleX = Math.sin(GAME.t*1.8) * GAME.wobble;
+    const wobbleR = Math.sin(GAME.t*1.2 + 0.6) * (GAME.wobble/1400);
+
+    // ground line
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.strokeStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath();
+    ctx.moveTo(0, H*0.80 + GAME.cameraY + 22);
+    ctx.lineTo(W, H*0.80 + GAME.cameraY + 22);
+    ctx.stroke();
+    ctx.restore();
+
+    // blocks
+    for (let i=0;i<GAME.blocks.length;i++){
+      const b = GAME.blocks[i];
+      const hue = 200 + (i*7 % 80);
+      const color = `hsla(${hue}, 80%, 70%, 0.22)`;
+      drawBlock(b, wobbleX, wobbleR, color);
+    }
+
+    // moving block
+    if (GAME.running && GAME.moving){
+      const m = GAME.moving;
+
+      // move left-right in a "sway" band; higher level => wider band and speed
+      const center = W/2 + wobbleX*0.35 + GAME.imbalance*W*0.04;
+      const x = center + Math.sin(GAME.t*(m.speed/120) + m.phase) * m.range;
+      m.x = x;
+
+      const color = `rgba(125, 211, 252, 0.28)`;
+      drawBlock(m, wobbleX, wobbleR, color);
+    }
+
+    // falling pieces
+    if (GAME.falling.length){
+      const gravity = 1400;
+      for (let i=GAME.falling.length-1;i>=0;i--){
+        const p = GAME.falling[i];
+        p.vy += gravity * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+
+        // draw piece (not wobbling with tower, it "falls out")
+        ctx.save();
+        ctx.translate(0, GAME.cameraY);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.22)';
+        roundRect(-p.w/2, -p.h/2, p.w, p.h, 7);
+        ctx.fill();
+        ctx.restore();
+
+        if (p.y > H + 200) GAME.falling.splice(i,1);
+      }
+    }
+
+    // subtle center guide (helps align)
+    ctx.save();
+    ctx.globalAlpha = 0.12;
+    ctx.strokeStyle = 'rgba(255,255,255,.65)';
+    ctx.setLineDash([6,8]);
+    ctx.beginPath();
+    ctx.moveTo(W/2, 0);
+    ctx.lineTo(W/2, H);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ===== Main loop =====
+  let last = performance.now();
+  function loop(now){
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    tick(dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ===== Input =====
+  function onAction(e){
+    // prevent double-tap zoom on some browsers
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (GAME.running) drop();
+  }
+
+  window.addEventListener('pointerdown', onAction, {passive:false});
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'Enter'){
+      e.preventDefault();
+      if (startPanel.style.display !== 'none'){
+        startGame();
+      } else if (gameOverPanel.style.display !== 'none'){
+        startGame();
+      } else {
+        drop();
+      }
+    }
+    if (e.code === 'KeyR'){
+      if (GAME.running) startGame();
+    }
+  });
+
+  // ===== UI buttons =====
+  btnStart.addEventListener('click', startGame);
+  btnAgain.addEventListener('click', startGame);
+  btnBack.addEventListener('click', showStart);
+
+  btnResetLB.addEventListener('click', () => {
+    if (confirm('確定要清空本機高分榜嗎？')){
+      localStorage.removeItem(LB_KEY);
+      renderLB(lbEl);
+      renderLB(lb2El);
+    }
+  });
+
+  // init
+  renderLB(lbEl);
+  showStart();
+
+})();
+</script>
+</body>
+</html>
